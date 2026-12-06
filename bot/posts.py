@@ -123,7 +123,7 @@ async def _send(bot: Bot, chat_id: int, post: dict, html: str | None, kb) -> Mes
         return await bot.send_video(chat_id, post["file_id"], caption=html, parse_mode="HTML", reply_markup=kb)
     if kind == "gif":
         return await bot.send_animation(chat_id, post["file_id"], caption=html, parse_mode="HTML", reply_markup=kb)
-    return await bot.send_message(chat_id, html or "…", parse_mode="HTML", reply_markup=kb)
+    return await bot.send_message(chat_id, html or ".", parse_mode="HTML", reply_markup=kb)
 
 
 async def send(bot: Bot, chat_id: int, post: dict) -> Message:

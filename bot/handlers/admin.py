@@ -113,7 +113,7 @@ async def cb_bc(cb: CallbackQuery, state: FSMContext, db: Database, broadcast: B
 @router.callback_query(F.data == "a:bc:stop")
 async def cb_bc_stop(cb: CallbackQuery, state: FSMContext, db: Database, broadcast: Broadcast) -> None:
     broadcast.stop = True
-    await cb.answer("Останавливаю…")
+    await cb.answer("Рассылка останавливается")
     await menu(cb, db, broadcast)
 
 
