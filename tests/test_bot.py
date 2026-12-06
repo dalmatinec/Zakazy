@@ -156,7 +156,7 @@ async def test_start_gets_default_welcome(env):
     await bind(env)
     await forward_from_client(env, "/start")
     w = [m for m in env.s.of("SendMessage") if m.chat_id == CLIENT][-1]
-    assert w.text.startswith("⚡️ Официальный бот связи с операторами.")
+    assert w.text.startswith("💬 Напишите ваш вопрос.")
     n = len(env.s.of("SendMessage"))
     await forward_from_client(env, "обычное сообщение")
     assert len(env.s.of("SendMessage")) == n   # на обычные сообщения бот не отвечает
@@ -314,8 +314,16 @@ async def test_admin_menu_and_settings(env):
     await env.send(msg(OWNER, OWNER, "/admin"))
     assert "Панель управления" in env.s.of("SendMessage")[-1].text
     await env.click(OWNER, "a:sig")
-    await env.send(msg(OWNER, OWNER, "Менеджер"))
-    assert env.db.get("signature") == "Менеджер"
+    await env.send(msg(OWNER, OWNER, "Оператор"))
+    assert env.db.get("signature") == "Оператор"
+    await env.click(OWNER, "a:sig:off")
+    assert env.db.get("signature") == ""
+    await env.click(OWNER, "a:welcome")
+    await env.send(msg(OWNER, OWNER, "Пишите, ответим"))
+    assert env.db.get("welcome") == "Пишите, ответим"
+    await env.click(OWNER, "a:welcome:def")
+    assert env.db.get("welcome").startswith("💬")
+    await env.send(msg(OWNER, OWNER, "/admin"))
     n = len(env.s.of("SendMessage"))
     await env.send(msg(STAFF, STAFF, "/admin"))   # не владелец: просто сообщение, админку не видит
     assert len(env.s.of("SendMessage")) == n

@@ -61,23 +61,18 @@ def esc(text: str) -> str:
 
 async def menu(target, db: Database, bc: Broadcast) -> None:
     s = await db.stats()
-    group = db.group_id
-    group_line = (f"<b>{esc(db.get('group_title')) or 'без названия'}</b> (<code>{group}</code>)" if group
-                  else "не подключена. Добавьте бота в группу и отправьте там /setgroup")
-    sig = db.get("signature")
+    group = (f"<b>{esc(db.get('group_title')) or 'без названия'}</b>" if db.group_id
+             else "⚠️ не подключена, отправьте /setgroup в группе")
     text = (f"⚙️ <b>Панель управления</b>\n\n"
-            f"Группа: {group_line}\n\n"
-            f"👥 Всего пользователей: <b>{s['total']}</b>\n"
-            f"Активны за сутки: {s['day']}\n"
-            f"Доступны для рассылки: {s['active']}\n"
-            f"Заблокировали бота: {s['blocked']}\n"
-            f"Заблокированы в боте: {s['banned']}")
+            f"Группа: {group}\n"
+            f"👥 Пользователей: <b>{s['total']}</b>, за сутки {s['day']}\n"
+            f"🚫 В бане: {s['banned']}, заблокировали бота: {s['blocked']}")
     if bc.running:
         text += "\n\n📣 Идёт рассылка\n" + bc.progress()
     await show(target, text, kb([
         [("📣 Рассылка", "a:bc", "primary")],
-        [("👋 Приветствие", "a:welcome"), (f"✍️ Подпись: {sig or 'выкл'}"[:40], "a:sig")],
-        [("🚫 Заблокированные", "a:bans"), ("🔄 Обновить", "a:menu")],
+        [("👋 Приветствие", "a:welcome"), ("✍️ Подпись", "a:sig")],
+        [("🚫 Бан", "a:bans"), ("🔄", "a:menu")],
     ]))
 
 
@@ -240,44 +235,57 @@ async def cb_bc_go(cb: CallbackQuery, state: FSMContext, bot: Bot, db: Database,
 
 # ---------- приветствие и подпись ----------
 
-@router.callback_query(F.data == "a:welcome")
-async def cb_welcome(cb: CallbackQuery, state: FSMContext, db: Database) -> None:
+async def welcome_screen(target, state: FSMContext, db: Database, note: str = "") -> None:
     await state.set_state(A.welcome)
     cur = db.get("welcome")
-    await show(cb, "👋 <b>Приветствие</b>\n\nЭтот текст пользователь получает после /start.\n\n" +
-               ("Сейчас:\n" + cur if cur else "Сейчас: выключено") +
-               "\n\nОтправьте новый текст (можно с премиум-эмодзи), <code>0</code> чтобы вернуть стандартный "
-               "или <code>-</code> чтобы выключить.",
-               kb(CANCEL))
+    body = f"<blockquote>{cur}</blockquote>" if cur else "<i>Выключено</i>"
+    rows = [[("↩️ Стандартное", "a:welcome:def"), ("🔕 Выключить", "a:welcome:off")]] if cur \
+        else [[("↩️ Включить стандартное", "a:welcome:def")]]
+    await show(target, f"{note}👋 <b>Приветствие</b>\n\n{body}\n\nОтправьте новый текст, чтобы заменить.",
+               kb(rows + [[BACK]]))
+
+
+@router.callback_query(F.data == "a:welcome")
+async def cb_welcome(cb: CallbackQuery, state: FSMContext, db: Database) -> None:
+    await welcome_screen(cb, state, db)
+
+
+@router.callback_query(F.data.in_({"a:welcome:def", "a:welcome:off"}))
+async def cb_welcome_set(cb: CallbackQuery, state: FSMContext, db: Database) -> None:
+    await db.set("welcome", DEFAULT_WELCOME if cb.data.endswith("def") else "")
+    await welcome_screen(cb, state, db)
 
 
 @router.message(A.welcome, F.text)
-async def on_welcome(message: Message, state: FSMContext, db: Database, broadcast: Broadcast) -> None:
-    text = message.text.strip()
-    await db.set("welcome", "" if text == "-" else DEFAULT_WELCOME if text == "0" else message.html_text)
-    await state.clear()
-    await message.answer("✅ Сохранено")
-    await menu(message, db, broadcast)
+async def on_welcome(message: Message, state: FSMContext, db: Database) -> None:
+    await db.set("welcome", message.html_text)
+    await welcome_screen(message, state, db, "✅ Сохранено\n\n")
+
+
+async def sig_screen(target, state: FSMContext, db: Database, note: str = "") -> None:
+    await state.set_state(A.signature)
+    cur = db.get("signature")
+    body = f"<blockquote>Текст ответа\n\n{esc(cur)}: @username</blockquote>" if cur else "<i>Выключена</i>"
+    rows = [[("🔕 Без подписи", "a:sig:off")]] if cur else [[("↩️ Включить", "a:sig:def")]]
+    await show(target, f"{note}✍️ <b>Подпись под ответом</b>\n\n{body}\n\n"
+                       f"Отправьте другое слово, например Оператор.", kb(rows + [[BACK]]))
 
 
 @router.callback_query(F.data == "a:sig")
 async def cb_sig(cb: CallbackQuery, state: FSMContext, db: Database) -> None:
-    await state.set_state(A.signature)
-    cur = db.get("signature")
-    await show(cb, "✍️ <b>Подпись под ответом</b>\n\nВ конце каждого ответа пользователь видит, кто ответил:\n"
-                   f"<code>{esc(cur or 'Ответил')}: @username</code>\n\n"
-                   f"Сейчас: <b>{esc(cur) if cur else 'выключена'}</b>\n\n"
-                   "Отправьте новое слово, например <code>Ответил</code> или <code>Оператор</code>, "
-                   "или <code>-</code> чтобы отправлять ответы без подписи.", kb(CANCEL))
+    await sig_screen(cb, state, db)
+
+
+@router.callback_query(F.data.in_({"a:sig:def", "a:sig:off"}))
+async def cb_sig_set(cb: CallbackQuery, state: FSMContext, db: Database) -> None:
+    await db.set("signature", "Ответил" if cb.data.endswith("def") else "")
+    await sig_screen(cb, state, db)
 
 
 @router.message(A.signature, F.text)
-async def on_sig(message: Message, state: FSMContext, db: Database, broadcast: Broadcast) -> None:
-    text = message.text.strip()
-    await db.set("signature", "" if text == "-" else text.rstrip(":")[:40])
-    await state.clear()
-    await message.answer("✅ Сохранено")
-    await menu(message, db, broadcast)
+async def on_sig(message: Message, state: FSMContext, db: Database) -> None:
+    await db.set("signature", message.text.strip().rstrip(":")[:40])
+    await sig_screen(message, state, db, "✅ Сохранено\n\n")
 
 
 # ---------- бан-лист ----------
@@ -286,14 +294,13 @@ async def on_sig(message: Message, state: FSMContext, db: Database, broadcast: B
 async def cb_bans(cb: CallbackQuery, db: Database) -> None:
     rows = await db.banned_users()
     if not rows:
-        return await show(cb, "🚫 Заблокированных пользователей нет.\n\nЧтобы заблокировать, администратор группы "
-                              "отправляет <code>/ban</code> ответом на сообщение пользователя или <code>/ban ID</code>.",
+        return await show(cb, "🚫 <b>Бан</b>\n\nПусто. Админ группы банит командой /ban ответом на сообщение.",
                           kb([[BACK]]))
     buttons = []
     for r in rows:
         name = ("@" + r["username"]) if r["username"] else (r["name"] or str(r["id"]))
-        buttons.append([(f"✅ Разблокировать {name}"[:60], f"a:unban:{r['id']}")])
-    await show(cb, f"🚫 <b>Заблокированные</b> ({len(rows)})\n\nНажмите на пользователя, чтобы разблокировать.", kb(buttons + [[BACK]]))
+        buttons.append([(f"✅ {name}"[:60], f"a:unban:{r['id']}")])
+    await show(cb, f"🚫 <b>Бан</b> ({len(rows)})\n\nНажмите, чтобы разбанить.", kb(buttons + [[BACK]]))
 
 
 @router.callback_query(F.data.startswith("a:unban:"))
