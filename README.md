@@ -54,7 +54,7 @@
 Подойдёт самый дешёвый VPS на Ubuntu или Debian.
 
 ```bash
-git clone https://github.com/dalmatinec/Linkbot /opt/express
+git clone https://github.com/dalmatinec/Zakazy /opt/express
 bash /opt/express/deploy/install.sh     # спросит токен и ваш Telegram ID
 ```
 
