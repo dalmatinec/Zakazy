@@ -1,0 +1,15 @@
+[Unit]
+Description=Express bot (заявки из бота в рабочую группу)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=express
+Group=express
+WorkingDirectory=/opt/express
+ExecStart=/opt/express/.venv/bin/python -m bot
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
