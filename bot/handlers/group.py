@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
@@ -34,16 +35,16 @@ async def on_migrate(message: Message, db: Database) -> None:
 async def cmd_setgroup(message: Message, bot: Bot, db: Database, config: Config) -> None:
     user = message.from_user
     if message.sender_chat or user is None or user.id == relay.ANON_ADMIN_ID:
-        return await _say(bot, message, "Не вижу, кто пишет: вы анонимный админ. "
-                                        "Выключите анонимность на минуту и отправьте /setgroup ещё раз.")
+        return await _say(bot, message, "Вы пишете как анонимный администратор. "
+                                        "Отключите анонимность и отправьте /setgroup ещё раз.")
     if user.id not in config.owner_ids:
         return await _say(bot, message, "Подключить группу может только владелец бота.")
     old = db.group_id
     await db.set("group_id", str(message.chat.id))
     await db.set("group_title", message.chat.title or "")
-    text = "✅ Группа подключена. Заявки из бота теперь приходят сюда. Отвечайте на них реплаем."
+    text = "✅ Группа подключена. Сообщения пользователей будут приходить сюда. Чтобы ответить, используйте реплай."
     if old and old != message.chat.id:
-        text += "\n\nПрежняя группа отключена: ответы из неё больше не доходят."
+        text += "\n\nПредыдущая группа отключена."
     await _say(bot, message, text)
 
 
@@ -54,21 +55,39 @@ async def _target(message: Message, command: CommandObject, db: Database) -> int
     return int(arg) if arg.lstrip("-").isdigit() else None
 
 
+async def is_group_admin(bot: Bot, message: Message) -> bool:
+    """Админ группы с любыми правами. Анонимный админ пишет от имени самой группы, он тоже админ."""
+    if message.sender_chat and message.sender_chat.id == message.chat.id:
+        return True
+    user = message.from_user
+    if user is None:
+        return False
+    if user.id == relay.ANON_ADMIN_ID:
+        return True
+    try:
+        member = await bot.get_chat_member(message.chat.id, user.id)
+    except TelegramBadRequest:
+        return False
+    return member.status in ("creator", "administrator")
+
+
 @router.message(Command("ban", "unban"))
 async def cmd_ban(message: Message, command: CommandObject, bot: Bot, db: Database) -> None:
     if message.chat.id != db.group_id:
         return
+    if not await is_group_admin(bot, message):
+        return await _say(bot, message, "Эта команда доступна только администраторам группы.")
     user_id = await _target(message, command, db)
     if user_id is None:
-        return await _say(bot, message, f"Ответьте /{command.command} на пересланное сообщение пользователя "
+        return await _say(bot, message, f"Отправьте /{command.command} ответом на сообщение пользователя "
                                         f"или укажите ID: <code>/{command.command} 123456789</code>")
     ban = command.command == "ban"
     await db.set_banned(user_id, ban)
     row = await db.user(user_id)
     name = (("@" + row["username"]) if row and row["username"] else (row["name"] if row and row["name"] else ""))
     who = f"{name} (<code>{user_id}</code>)" if name else f"<code>{user_id}</code>"
-    await _say(bot, message, f"🚫 {who} заблокирован: его сообщения больше не приходят." if ban
-               else f"✅ {who} разблокирован.")
+    await _say(bot, message, f"🚫 Пользователь {who} заблокирован." if ban
+               else f"✅ Пользователь {who} разблокирован.")
 
 
 @router.message(F.reply_to_message | F.media_group_id)
@@ -94,4 +113,4 @@ async def on_reply(message: Message, bot: Bot, db: Database) -> None:
         _albums.setdefault(message.media_group_id, (user_id, now))
     error = await relay.to_user(bot, db, message, user_id, sign=sign)
     if error:
-        await _say(bot, message, f"❌ Не доставлено: {error}")
+        await _say(bot, message, f"❌ Сообщение не доставлено: {error}.")

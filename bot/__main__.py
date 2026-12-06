@@ -31,17 +31,17 @@ def build_dispatcher(config: Config, db: Database) -> Dispatcher:
 
 
 async def set_commands(bot: Bot, config: Config) -> None:
-    await bot.set_my_commands([BotCommand(command="start", description="Написать нам")],
+    await bot.set_my_commands([BotCommand(command="start", description="Начать")],
                               scope=BotCommandScopeAllPrivateChats())
     await bot.set_my_commands([
-        BotCommand(command="setgroup", description="Привязать бота к этой группе (владелец)"),
-        BotCommand(command="ban", description="Ответом: заблокировать пользователя"),
-        BotCommand(command="unban", description="Ответом: разблокировать пользователя"),
+        BotCommand(command="setgroup", description="Подключить бота к этой группе"),
+        BotCommand(command="ban", description="Заблокировать пользователя"),
+        BotCommand(command="unban", description="Разблокировать пользователя"),
     ], scope=BotCommandScopeAllGroupChats())
     for owner in config.owner_ids:
         try:
-            await bot.set_my_commands([BotCommand(command="admin", description="Админка"),
-                                       BotCommand(command="start", description="Написать нам")],
+            await bot.set_my_commands([BotCommand(command="admin", description="Панель управления"),
+                                       BotCommand(command="start", description="Начать")],
                                       scope=BotCommandScopeChat(chat_id=owner))
         except TelegramBadRequest:
             pass   # владелец ещё не писал боту

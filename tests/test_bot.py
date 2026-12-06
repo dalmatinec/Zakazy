@@ -17,7 +17,7 @@ from bot.__main__ import build_dispatcher
 from bot.config import Config
 from bot.db import Database
 
-OWNER, STAFF, CLIENT, OTHER = 100, 200, 300, 400
+OWNER, STAFF, CLIENT, OTHER, ADMIN = 100, 200, 300, 400, 500
 GROUP, GROUP2 = -1001, -1002
 BOT_ID = 999
 
@@ -28,6 +28,7 @@ class FakeSession(BaseSession):
         self.calls: list = []
         self.fail: dict[str, list[Exception]] = {}
         self.ids = itertools.count(5000)
+        self.admins = {OWNER, ADMIN}
 
     async def close(self) -> None:
         pass
@@ -48,6 +49,18 @@ class FakeSession(BaseSession):
         chat_id = getattr(method, "chat_id", 0)
         msg = Message(message_id=next(self.ids), date=dt.datetime.now(),
                       chat=Chat(id=chat_id, type="private" if chat_id > 0 else "supergroup"))
+        if name == "GetChatMember":
+            from aiogram.types import ChatMemberAdministrator, ChatMemberMember
+            u = User(id=method.user_id, is_bot=False, first_name="x")
+            if method.user_id in self.admins:
+                return ChatMemberAdministrator(user=u, can_be_edited=False, is_anonymous=False,
+                                               can_manage_chat=False, can_delete_messages=False,
+                                               can_manage_video_chats=False, can_restrict_members=False,
+                                               can_promote_members=False, can_change_info=False,
+                                               can_invite_users=False, can_post_stories=False,
+                                               can_edit_stories=False, can_delete_stories=False,
+                                               can_send_welcome_messages=False)
+            return ChatMemberMember(user=u)
         if name in ("CopyMessage",):
             from aiogram.types import MessageId
             return MessageId(message_id=msg.message_id)
@@ -139,13 +152,23 @@ async def test_no_group_owner_gets_hint(env):
     assert "setgroup" in env.s.of("SendMessage")[0].text
 
 
+async def test_start_gets_default_welcome(env):
+    await bind(env)
+    await forward_from_client(env, "/start")
+    w = [m for m in env.s.of("SendMessage") if m.chat_id == CLIENT][-1]
+    assert w.text.startswith("⚡️ Официальный бот связи с операторами.")
+    n = len(env.s.of("SendMessage"))
+    await forward_from_client(env, "обычное сообщение")
+    assert len(env.s.of("SendMessage")) == n   # на обычные сообщения бот не отвечает
+
+
 async def test_setgroup_only_owner_and_rebind(env):
     await env.send(msg(GROUP, STAFF, "/setgroup"))
     assert env.db.group_id is None
     await bind(env)
     await env.send(msg(GROUP2, OWNER, "/setgroup"))
     assert env.db.group_id == GROUP2
-    assert "Прежняя группа отключена" in env.s.of("SendMessage")[-1].text
+    assert "Предыдущая группа отключена" in env.s.of("SendMessage")[-1].text
 
 
 # ---------- пересылка и ответы ----------
@@ -219,12 +242,16 @@ async def test_flood_wait_retried(env):
 async def test_ban_unban_by_reply_and_id(env):
     await bind(env)
     gmid = await forward_from_client(env, "спам")
-    await env.send(msg(GROUP, STAFF, "/ban", reply_to_message={**msg(GROUP, BOT_ID, "x"), "message_id": gmid}))
+    rt = {**msg(GROUP, BOT_ID, "x"), "message_id": gmid}
+    await env.send(msg(GROUP, STAFF, "/ban", reply_to_message=rt))     # не админ группы
+    assert (await env.db.user(CLIENT))["banned"] == 0
+    assert "только администраторам" in env.s.of("SendMessage")[-1].text
+    await env.send(msg(GROUP, ADMIN, "/ban", reply_to_message=rt))
     assert (await env.db.user(CLIENT))["banned"] == 1
     n = len(env.s.of("ForwardMessage"))
     await env.send(msg(CLIENT, CLIENT, "ещё"))
     assert len(env.s.of("ForwardMessage")) == n
-    await env.send(msg(GROUP, STAFF, f"/unban {CLIENT}"))
+    await env.send(msg(GROUP, ADMIN, f"/unban {CLIENT}"))
     assert (await env.db.user(CLIENT))["banned"] == 0
     await forward_from_client(env, "снова")
 
@@ -285,7 +312,7 @@ async def test_broadcast_builder(env):
 
 async def test_admin_menu_and_settings(env):
     await env.send(msg(OWNER, OWNER, "/admin"))
-    assert "Админка" in env.s.of("SendMessage")[-1].text
+    assert "Панель управления" in env.s.of("SendMessage")[-1].text
     await env.click(OWNER, "a:sig")
     await env.send(msg(OWNER, OWNER, "Менеджер"))
     assert env.db.get("signature") == "Менеджер"

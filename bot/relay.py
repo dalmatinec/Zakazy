@@ -31,9 +31,9 @@ async def to_group(bot: Bot, db: Database, message: Message) -> bool:
 
 
 def who(message: Message) -> str:
-    """Кто ответил: @username, а если его нет — имя."""
+    """Кто ответил: @username, а если его нет, имя."""
     if message.sender_chat or (message.from_user and message.from_user.id == ANON_ADMIN_ID):
-        return message.author_signature or "администратор"
+        return message.author_signature or "Администратор"
     u = message.from_user
     if u.username:
         return "@" + u.username
@@ -58,7 +58,7 @@ async def to_user(bot: Bot, db: Database, message: Message, user_id: int, sign: 
     try:
         await bot.set_message_reaction(message.chat.id, message.message_id, [ReactionTypeEmoji(emoji="👍")])
     except TelegramBadRequest:
-        pass   # реакции в группе выключены — ответ всё равно доставлен
+        pass   # реакции в группе выключены, ответ всё равно доставлен
     return None
 
 

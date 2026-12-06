@@ -16,9 +16,9 @@ _URL = re.compile(r"^(https?://|tg://)\S+$", re.I)
 _TG_EMOJI = re.compile(r'<tg-emoji emoji-id="\d+">(.*?)</tg-emoji>', re.S)
 
 BUTTONS_HINT = (
-    "Каждая строка — ряд кнопок, кнопки в одном ряду через <code>|</code>. "
-    "Цвет можно дописать в конце: <b>синяя</b>, <b>зелёная</b> или <b>красная</b>. "
-    "Премиум-эмодзи в начале подписи станет значком кнопки.\n\n"
+    "Каждая строка это ряд кнопок, кнопки в одном ряду разделяются через <code>|</code>. "
+    "В конце можно указать цвет: синяя, зелёная или красная. "
+    "Премиум-эмодзи в начале названия кнопки станет её значком.\n\n"
     "<code>Написать менеджеру - https://t.me/username</code>\n"
     "<code>Каталог - https://t.me/channel - зелёная | Отзывы - https://t.me/otzyvy - синяя</code>"
 )
@@ -51,21 +51,21 @@ def parse_buttons(message: Message) -> tuple[list[list[list[str]]], list[str]]:
             part = part.strip()
             pieces = re.split(r"\s+[-—–]\s+", part)
             if len(pieces) < 2:
-                errors.append(f"строка {n}: «{part}» — нужно Текст - ссылка")
+                errors.append(f"Строка {n}: {part}. Нужен формат: Текст - ссылка")
                 continue
             style = ""
             if len(pieces) >= 3 and not _URL.match(pieces[-1].strip()):
                 word = pieces[-1].strip().lower()
                 style = next((v for k, v in COLORS.items() if word.startswith(k)), "")
                 if not style:
-                    errors.append(f"строка {n}: цвет «{pieces[-1]}» не знаю, есть синяя, зелёная, красная")
+                    errors.append(f"Строка {n}: неизвестный цвет {pieces[-1]}. Доступны: синяя, зелёная, красная")
                     continue
                 pieces = pieces[:-1]
             label, url = " - ".join(pieces[:-1]).strip(), pieces[-1].strip()
             if url.lower().startswith("t.me/"):
                 url = "https://" + url
             if not _URL.match(url):
-                errors.append(f"строка {n}: «{url}» не похоже на ссылку")
+                errors.append(f"Строка {n}: {url} не является ссылкой")
                 continue
             icon = ""
             for alt, emoji_id in icons:
@@ -108,9 +108,9 @@ def extract(message: Message) -> dict | str:
     elif message.text:
         kind, file_id = "", ""
     else:
-        return "Пришлите текст, фото, видео или гифку (можно с подписью)."
+        return "Отправьте текст, фото, видео или GIF. Можно с подписью."
     if kind and message.caption and len(message.caption) > 1024:
-        return "Подпись к медиа длиннее 1024 символов, Telegram такое не отправит. Сократите."
+        return "Подпись к медиа длиннее 1024 символов. Сократите текст."
     html = message.html_text if (message.text or message.caption) else ""
     return {"kind": kind, "file_id": file_id, "html": html, "buttons": []}
 

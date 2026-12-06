@@ -27,12 +27,12 @@ async def from_user(message: Message, bot: Bot, db: Database, config: Config) ->
 
     delivered = await relay.to_group(bot, db, message)
     if not delivered and u.id in config.owner_ids:
-        await message.answer("Группа не подключена или недоступна. Добавьте бота в рабочую группу и "
-                             "отправьте там /setgroup. Админка: /admin")
+        await message.answer("Рабочая группа не подключена. Добавьте бота в группу и отправьте там /setgroup.\n\n"
+                             "Панель управления: /admin")
 
     if (message.text or "").split("@")[0].split(" ")[0] == "/start":
         welcome = db.get("welcome")
         if welcome:
             await message.answer(welcome, parse_mode="HTML")
         elif u.id in config.owner_ids and delivered:
-            await message.answer("Вы владелец бота. Админка: /admin")
+            await message.answer("Панель управления: /admin")
