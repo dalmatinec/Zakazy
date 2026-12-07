@@ -327,3 +327,15 @@ async def test_admin_menu_and_settings(env):
     n = len(env.s.of("SendMessage"))
     await env.send(msg(STAFF, STAFF, "/admin"))   # не владелец: просто сообщение, админку не видит
     assert len(env.s.of("SendMessage")) == n
+
+
+async def test_other_bot_reply_not_delivered(env):
+    await bind(env)
+    gmid = await forward_from_client(env, "/start")
+    n = len([m for m in env.s.of("SendMessage") if m.chat_id == CLIENT])
+    bot_reply = msg(GROUP, 777, "Карамелька тут для общения", username="karamelka_robot",
+                    reply_to_message={**msg(GROUP, BOT_ID, "/start"), "message_id": gmid})
+    bot_reply["from"]["is_bot"] = True
+    await env.send(bot_reply)
+    assert len([m for m in env.s.of("SendMessage") if m.chat_id == CLIENT]) == n
+    assert not [m for m in env.s.of("CopyMessage") if m.chat_id == CLIENT]

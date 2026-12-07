@@ -94,6 +94,9 @@ async def cmd_ban(message: Message, command: CommandObject, bot: Bot, db: Databa
 async def on_reply(message: Message, bot: Bot, db: Database) -> None:
     if message.chat.id != db.group_id:
         return
+    author = message.from_user
+    if author and author.is_bot and author.id != relay.ANON_ADMIN_ID:
+        return   # другие боты в группе (например, Карамелька) клиентам не отвечают
     now = time.time()
     sign = True
     user_id = None
